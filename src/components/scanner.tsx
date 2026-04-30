@@ -20,6 +20,8 @@ export function Scanner({ confidence, onDetections, onFps }: Props) {
   const [status, setStatus] = useState<"idle" | "loading" | "running">("idle");
   const rafRef = useRef<number>(0);
   const fpsFrames = useRef<number[]>([]);
+  const lastDetections = useRef<Detection[]>([]);
+  const lastInferenceTime = useRef(0);
 
   const startScanning = useCallback(async () => {
     setStatus("loading");
@@ -47,38 +49,39 @@ export function Scanner({ confidence, onDetections, onFps }: Props) {
         canvas.height = video.videoHeight;
       }
 
-      const t0 = performance.now();
+      const now = performance.now();
 
-      // Draw mirrored video
+      // Draw mirrored video every frame
       ctx.save();
       ctx.translate(canvas.width, 0);
       ctx.scale(-1, 1);
       ctx.drawImage(video, 0, 0);
       ctx.restore();
 
-      // Run YOLO
-      const detections = await detect(video, confidence);
+      // Run YOLO inference every 250ms (not every frame — too heavy)
+      if (now - lastInferenceTime.current > 250) {
+        lastInferenceTime.current = now;
+        const t0 = now;
 
-      // Mirror detection x coordinates
-      const mirrored = detections.map(d => ({
-        ...d,
-        x: canvas.width - d.x - d.w,
-      }));
+        const detections = await detect(video, confidence);
+        const mirrored = detections.map(d => ({
+          ...d,
+          x: canvas.width - d.x - d.w,
+        }));
 
-      // Draw scan overlay
-      drawScanOverlay(ctx, canvas.width, canvas.height, performance.now());
+        lastDetections.current = mirrored;
+        onDetections(mirrored);
 
-      // Draw detections
-      drawDetections(ctx, mirrored, performance.now());
+        const dt = performance.now() - t0;
+        fpsFrames.current.push(dt);
+        if (fpsFrames.current.length > 10) fpsFrames.current.shift();
+        const avgMs = fpsFrames.current.reduce((a, b) => a + b, 0) / fpsFrames.current.length;
+        onFps(Math.round(1000 / avgMs));
+      }
 
-      onDetections(mirrored);
-
-      // FPS calculation
-      const dt = performance.now() - t0;
-      fpsFrames.current.push(dt);
-      if (fpsFrames.current.length > 30) fpsFrames.current.shift();
-      const avgMs = fpsFrames.current.reduce((a, b) => a + b, 0) / fpsFrames.current.length;
-      onFps(Math.round(1000 / avgMs));
+      // Always draw overlay + last detections (smooth visuals)
+      drawScanOverlay(ctx, canvas.width, canvas.height, now);
+      drawDetections(ctx, lastDetections.current, now);
 
       if (running) rafRef.current = requestAnimationFrame(loop);
     };

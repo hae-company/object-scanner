@@ -12,12 +12,18 @@ export interface Detection {
 const MODEL_INPUT_SIZE = 640;
 
 export async function createSession(): Promise<ort.InferenceSession> {
-  ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/";
+  // Match wasm paths to installed version
+  ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.25.1/dist/";
+  ort.env.wasm.numThreads = 1; // avoid SharedArrayBuffer issues in some browsers
+
+  console.log("[YOLO] Loading model...");
 
   const session = await ort.InferenceSession.create("/yolov8n.onnx", {
-    executionProviders: ["webgl", "wasm"],
+    executionProviders: ["wasm"], // wasm is most reliable in browsers
     graphOptimizationLevel: "all",
   });
+
+  console.log("[YOLO] Model loaded. Inputs:", session.inputNames, "Outputs:", session.outputNames);
   return session;
 }
 
@@ -55,9 +61,15 @@ export async function runInference(
   const inputName = session.inputNames[0];
   feeds[inputName] = tensor;
 
-  const results = await session.run(feeds);
-  const outputName = session.outputNames[0];
-  return results[outputName].data as Float32Array;
+  try {
+    const results = await session.run(feeds);
+    const outputName = session.outputNames[0];
+    const data = results[outputName].data as Float32Array;
+    return data;
+  } catch (err) {
+    console.error("[YOLO] Inference error:", err);
+    return new Float32Array(0);
+  }
 }
 
 export function postprocess(
