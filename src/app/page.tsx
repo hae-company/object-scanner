@@ -1,65 +1,89 @@
+"use client";
+
+import { useState, useCallback, useRef } from "react";
+import { Scanner } from "@/components/scanner";
+import { StatsPanel } from "@/components/stats-panel";
+import { Footer } from "@/components/footer";
+import { COCO_CLASSES } from "@/lib/coco-classes";
+import type { Detection } from "@/lib/yolo";
 import Image from "next/image";
 
 export default function Home() {
+  const [detections, setDetections] = useState<Detection[]>([]);
+  const [fps, setFps] = useState(0);
+  const [confidence, setConfidence] = useState(0.5);
+  const [showStats, setShowStats] = useState(true);
+  const sessionHistory = useRef<Record<string, number>>({});
+
+  const handleDetections = useCallback((dets: Detection[]) => {
+    setDetections(dets);
+    // Update session history
+    for (const d of dets) {
+      const name = COCO_CLASSES[d.classIdx];
+      sessionHistory.current[name] = (sessionHistory.current[name] || 0) + 1;
+    }
+  }, []);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
+    <div className="h-full flex flex-col">
+      {/* Header */}
+      <header className="flex items-center justify-between px-4 py-2 border-b border-cyan-900/20 flex-shrink-0 bg-black/40">
+        <div className="flex items-center gap-3">
+          <Image src="/logo-dark.svg" alt="hae02y" width={24} height={16} className="opacity-40" />
+          <h1 className="text-sm font-bold tracking-[0.15em] text-cyan-400">
+            OBJECT SCANNER
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+
+        <div className="flex items-center gap-4">
+          {/* Confidence slider */}
+          <div className="flex items-center gap-2">
+            <span className="text-[9px] text-cyan-700 uppercase">Confidence</span>
+            <input
+              type="range"
+              min={0.1}
+              max={0.9}
+              step={0.05}
+              value={confidence}
+              onChange={(e) => setConfidence(Number(e.target.value))}
+              className="w-20 h-1 accent-cyan-500"
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            <span className="text-[10px] text-cyan-500 font-mono w-8">{Math.round(confidence * 100)}%</span>
+          </div>
+
+          <button
+            onClick={() => setShowStats(!showStats)}
+            className={`text-[10px] px-2 py-1 rounded border transition-colors ${
+              showStats
+                ? "border-cyan-700 text-cyan-500"
+                : "border-zinc-800 text-zinc-600"
+            }`}
           >
-            Documentation
-          </a>
+            STATS
+          </button>
         </div>
-      </main>
+      </header>
+
+      {/* Main */}
+      <div className="flex-1 flex overflow-hidden">
+        <div className="flex-1 relative">
+          <Scanner
+            confidence={confidence}
+            onDetections={handleDetections}
+            onFps={setFps}
+          />
+        </div>
+
+        {showStats && (
+          <StatsPanel
+            detections={detections}
+            fps={fps}
+            sessionHistory={sessionHistory.current}
+          />
+        )}
+      </div>
+
+      <Footer />
     </div>
   );
 }
